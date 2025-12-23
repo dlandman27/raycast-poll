@@ -9,7 +9,7 @@ const USER_ID_KEY = "daily-poll-user-id";
  */
 async function getDeviceUuid(): Promise<string> {
   const stored = await LocalStorage.getItem<string>(USER_ID_KEY);
-  
+
   if (stored) {
     return stored;
   }
@@ -28,4 +28,3 @@ export async function getUserHash(): Promise<string> {
   const uuid = await getDeviceUuid();
   return createHash("sha256").update(uuid).digest("hex");
 }
-

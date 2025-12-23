@@ -4,10 +4,13 @@ import { supabase, PollWithResults } from "./supabase";
  * Gets today's poll in Eastern Time with vote counts and user's vote status
  * Matches the API contract: GET /poll/today
  */
-export async function getTodayPoll(userHash: string): Promise<PollWithResults | null> {
+export async function getTodayPoll(
+  userHash: string,
+): Promise<PollWithResults | null> {
   try {
     // Get current date in ET timezone via PostgreSQL function
-    const { data: etDate, error: dateError } = await supabase.rpc("get_et_date");
+    const { data: etDate, error: dateError } =
+      await supabase.rpc("get_et_date");
 
     if (dateError) {
       throw new Error(`Failed to get ET date: ${dateError.message}`);
@@ -39,7 +42,10 @@ export async function getTodayPoll(userHash: string): Promise<PollWithResults | 
     }
 
     // Parse options JSON if it's a string
-    const options = typeof poll.options === "string" ? JSON.parse(poll.options) : poll.options;
+    const options =
+      typeof poll.options === "string"
+        ? JSON.parse(poll.options)
+        : poll.options;
 
     // Fetch all votes for this poll
     const { data: votes, error: votesError } = await supabase
@@ -89,7 +95,7 @@ export async function getTodayPoll(userHash: string): Promise<PollWithResults | 
 export async function submitVote(
   pollDate: string,
   optionIndex: number,
-  userHash: string
+  userHash: string,
 ): Promise<number[]> {
   try {
     // Validate option_index
@@ -103,7 +109,10 @@ export async function submitVote(
       throw new Error(`Poll not found: ${pollError.message}`);
     }
 
-    const options = typeof poll.options === "string" ? JSON.parse(poll.options) : poll.options;
+    const options =
+      typeof poll.options === "string"
+        ? JSON.parse(poll.options)
+        : poll.options;
 
     if (optionIndex < 0 || optionIndex >= options.length) {
       throw new Error(`Invalid option_index: ${optionIndex}`);
@@ -150,4 +159,3 @@ export async function submitVote(
     throw error;
   }
 }
-

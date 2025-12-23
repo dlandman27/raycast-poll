@@ -1,31 +1,32 @@
 import { useState, useEffect } from "react";
-import { List, ActionPanel, Action, showToast, Toast, Icon, Detail, Color, getPreferenceValues } from "@raycast/api";
+import {
+  List,
+  ActionPanel,
+  Action,
+  showToast,
+  Toast,
+  Icon,
+  Detail,
+  getPreferenceValues,
+  Color,
+} from "@raycast/api";
 import { supabase, Poll } from "./lib/supabase";
 
 interface PollWithResults extends Poll {
   counts: number[];
 }
 
-// Helper to create a visual progress bar
-function createProgressBar(percentage: number, width: number = 20): string {
-  const filled = Math.round((percentage / 100) * width);
-  const empty = width - filled;
-  return "█".repeat(filled) + "░".repeat(empty);
-}
-
-// Helper to get emoji for option index
-function getOptionEmoji(index: number): string {
-  const emojis = ["🔵", "🟢", "🟡", "🟠", "🔴", "🟣", "⚪", "⚫"];
-  return emojis[index % emojis.length];
-}
-
 export default function PreviousPollsCommand() {
   const [polls, setPolls] = useState<PollWithResults[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedPoll, setSelectedPoll] = useState<PollWithResults | null>(null);
-  
+  const [selectedPoll, setSelectedPoll] = useState<PollWithResults | null>(
+    null,
+  );
+
   const preferences = getPreferenceValues<{ maxPolls?: string }>();
-  const maxPolls = preferences.maxPolls ? parseInt(preferences.maxPolls, 10) || 50 : 50;
+  const maxPolls = preferences.maxPolls
+    ? parseInt(preferences.maxPolls, 10) || 50
+    : 50;
 
   useEffect(() => {
     loadPreviousPolls();
@@ -35,8 +36,8 @@ export default function PreviousPollsCommand() {
     try {
       setLoading(true);
 
-      // Get current date in ET timezone
-      const { data: etDate, error: dateError } = await supabase.rpc("get_et_date");
+      const { data: etDate, error: dateError } =
+        await supabase.rpc("get_et_date");
 
       if (dateError) {
         throw new Error(`Failed to get ET date: ${dateError.message}`);
@@ -44,7 +45,6 @@ export default function PreviousPollsCommand() {
 
       const todayEt = etDate as string;
 
-      // Fetch all polls before today (in ET)
       const { data: pollsData, error: pollsError } = await supabase
         .from("polls")
         .select("*")
@@ -54,13 +54,13 @@ export default function PreviousPollsCommand() {
 
       if (pollsError) throw pollsError;
 
-      // Fetch vote counts for each poll
       const pollsWithResults = await Promise.all(
         (pollsData || []).map(async (poll) => {
-          // Parse options JSON if it's a string
-          const options = typeof poll.options === "string" ? JSON.parse(poll.options) : poll.options;
+          const options =
+            typeof poll.options === "string"
+              ? JSON.parse(poll.options)
+              : poll.options;
 
-          // Fetch all votes for this poll
           const { data: votes, error: votesError } = await supabase
             .from("votes")
             .select("option_index")
@@ -68,11 +68,13 @@ export default function PreviousPollsCommand() {
 
           if (votesError) throw votesError;
 
-          // Aggregate vote counts by option_index
           const counts = new Array(options.length).fill(0);
           if (votes) {
             for (const vote of votes) {
-              if (vote.option_index >= 0 && vote.option_index < options.length) {
+              if (
+                vote.option_index >= 0 &&
+                vote.option_index < options.length
+              ) {
                 counts[vote.option_index]++;
               }
             }
@@ -83,7 +85,7 @@ export default function PreviousPollsCommand() {
             options: options,
             counts: counts,
           };
-        })
+        }),
       );
 
       setPolls(pollsWithResults);
@@ -100,44 +102,140 @@ export default function PreviousPollsCommand() {
   }
 
   function formatDate(dateString: string) {
-    const date = new Date(dateString + "T00:00:00");
-    return date.toLocaleDateString("en-US", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
+    try {
+      // Extract just the date part (YYYY-MM-DD) in case there's time info
+      const dateOnly = dateString.split("T")[0].split(" ")[0];
+      const [year, month, day] = dateOnly.split("-").map(Number);
+
+      if (isNaN(year) || isNaN(month) || isNaN(day)) {
+        return dateOnly; // Return date part if invalid
+      }
+
+      const date = new Date(Date.UTC(year, month - 1, day));
+
+      if (isNaN(date.getTime())) {
+        return dateOnly; // Return date part if invalid date
+      }
+
+      // Use toLocaleDateString with explicit options to ensure no time is included
+      return date.toLocaleDateString("en-US", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    } catch (error) {
+      // If error, try to return just the date part
+      const dateOnly = dateString.split("T")[0].split(" ")[0];
+      return dateOnly;
+    }
+  }
+
+  function formatDateShort(dateString: string) {
+    try {
+      // Extract just the date part (YYYY-MM-DD) in case there's time info
+      const dateOnly = dateString.split("T")[0].split(" ")[0];
+      const [year, month, day] = dateOnly.split("-").map(Number);
+
+      if (isNaN(year) || isNaN(month) || isNaN(day)) {
+        return dateOnly; // Return date part if invalid
+      }
+
+      const date = new Date(Date.UTC(year, month - 1, day));
+
+      if (isNaN(date.getTime())) {
+        return dateOnly; // Return date part if invalid date
+      }
+
+      const today = new Date();
+      const todayUTC = new Date(
+        Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()),
+      );
+      const yesterdayUTC = new Date(todayUTC);
+      yesterdayUTC.setUTCDate(yesterdayUTC.getUTCDate() - 1);
+
+      // Compare date strings in YYYY-MM-DD format
+      const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const yesterdayStr = `${yesterdayUTC.getUTCFullYear()}-${String(yesterdayUTC.getUTCMonth() + 1).padStart(2, "0")}-${String(yesterdayUTC.getUTCDate()).padStart(2, "0")}`;
+
+      if (dateStr === yesterdayStr) {
+        return "Yesterday";
+      }
+
+      const daysDiff = Math.floor(
+        (todayUTC.getTime() - date.getTime()) / (1000 * 60 * 60 * 24),
+      );
+      if (daysDiff >= 0 && daysDiff < 7) {
+        return `${daysDiff} day${daysDiff === 1 ? "" : "s"} ago`;
+      }
+
+      // Format date without any time component
+      const formatted = date.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year:
+          date.getUTCFullYear() !== todayUTC.getUTCFullYear()
+            ? "numeric"
+            : undefined,
+        timeZone: "UTC",
+      });
+
+      // Ensure no time is included (double check)
+      return formatted.split(",")[0].trim();
+    } catch (error) {
+      // If error, try to return just the date part
+      const dateOnly = dateString.split("T")[0].split(" ")[0];
+      return dateOnly;
+    }
+  }
+
+  // Helper to create a visual progress bar
+  function createProgressBar(percentage: number, width: number = 30): string {
+    const filled = Math.round((percentage / 100) * width);
+    const empty = width - filled;
+    return "█".repeat(filled) + "░".repeat(empty);
   }
 
   if (selectedPoll) {
-    const totalVotes = selectedPoll.counts.reduce((sum, count) => sum + count, 0);
+    const totalVotes = selectedPoll.counts.reduce(
+      (sum, count) => sum + count,
+      0,
+    );
     const sortedOptions = selectedPoll.options
       .map((option, index) => ({
         option,
         index,
         count: selectedPoll.counts[index] || 0,
-        percentage: totalVotes > 0 ? (selectedPoll.counts[index] || 0) / totalVotes : 0,
+        percentage:
+          totalVotes > 0 ? (selectedPoll.counts[index] || 0) / totalVotes : 0,
       }))
       .sort((a, b) => b.count - a.count);
 
-    const markdown = `
-# 📊 ${selectedPoll.question}
+    const markdown = `# ${selectedPoll.question}
 
-**Date:** ${formatDate(selectedPoll.poll_date)}
+**${formatDate(selectedPoll.poll_date)}**
+
+---
 
 ## Results
 
 ${sortedOptions
-  .map(({ option, index, count, percentage }, rank) => {
+  .map(({ option, count, percentage }, rank) => {
     const percentageNum = (percentage * 100).toFixed(1);
     const progressBar = createProgressBar(parseFloat(percentageNum));
-    const emoji = getOptionEmoji(index);
-    const rankEmoji = rank === 0 ? "🥇" : rank === 1 ? "🥈" : rank === 2 ? "🥉" : "";
+    const rankEmoji =
+      rank === 0 ? "🥇" : rank === 1 ? "🥈" : rank === 2 ? "🥉" : "";
 
-    return `### ${rankEmoji} ${emoji} ${option}
-${progressBar} **${percentageNum}%** • ${count} ${count === 1 ? "vote" : "votes"}`;
+    return `### ${rankEmoji} ${rank + 1}. ${option}
+
+\`\`\`
+${progressBar} ${percentageNum}%
+\`\`\`
+
+**${count}** ${count === 1 ? "vote" : "votes"} • **${percentageNum}%**`;
   })
-  .join("\n\n")}
+  .join("\n\n---\n\n")}
 
 ---
 
@@ -152,7 +250,23 @@ ${progressBar} **${percentageNum}%** • ${count} ${count === 1 ? "vote" : "vote
             <Action
               title="Back to List"
               icon={Icon.ArrowLeft}
+              shortcut={{ modifiers: ["cmd"], key: "b" }}
               onAction={() => setSelectedPoll(null)}
+            />
+            <Action
+              title="Refresh"
+              icon={Icon.ArrowClockwise}
+              shortcut={{ modifiers: ["cmd"], key: "r" }}
+              onAction={async () => {
+                await loadPreviousPolls();
+                // Reload the selected poll if it still exists
+                const updatedPoll = polls.find(
+                  (p) => p.poll_date === selectedPoll.poll_date,
+                );
+                if (updatedPoll) {
+                  setSelectedPoll(updatedPoll);
+                }
+              }}
             />
           </ActionPanel>
         }
@@ -178,31 +292,50 @@ ${progressBar} **${percentageNum}%** • ${count} ${count === 1 ? "vote" : "vote
 
   return (
     <List>
-      <List.Section title="📅 Previous Polls">
+      <List.Section title="Previous Polls">
         {polls.map((poll) => {
           const totalVotes = poll.counts.reduce((sum, count) => sum + count, 0);
           const topIndex = poll.counts.indexOf(Math.max(...poll.counts));
           const topOption = topIndex >= 0 ? poll.options[topIndex] : "N/A";
-          const topCount = topIndex >= 0 ? poll.counts[topIndex] : 0;
-          const topPercentage =
-            totalVotes > 0 ? ((topCount / totalVotes) * 100).toFixed(1) : "0";
 
           return (
             <List.Item
               key={poll.poll_date}
               title={poll.question}
-              subtitle={`${formatDate(poll.poll_date)} • ${totalVotes} ${totalVotes === 1 ? "vote" : "votes"}`}
+              subtitle={formatDateShort(poll.poll_date)}
               icon={Icon.QuestionMark}
               accessories={[
-                { text: `🥇 ${topOption}` },
-                { text: `${topPercentage}%` },
+                {
+                  tag: {
+                    value: formatDateShort(poll.poll_date),
+                    color: Color.SecondaryText,
+                  },
+                  icon: Icon.Calendar,
+                },
+                {
+                  tag: {
+                    value: `${totalVotes} ${totalVotes === 1 ? "vote" : "votes"}`,
+                    color: Color.Blue,
+                  },
+                  icon: Icon.Person,
+                },
+                {
+                  tag: { value: topOption, color: Color.Orange },
+                  icon: Icon.Trophy,
+                },
               ]}
               actions={
                 <ActionPanel>
                   <Action
-                    title="View Full Results"
+                    title="View Results"
                     icon={Icon.Eye}
                     onAction={() => setSelectedPoll(poll)}
+                  />
+                  <Action
+                    title="Refresh List"
+                    icon={Icon.ArrowClockwise}
+                    shortcut={{ modifiers: ["cmd"], key: "r" }}
+                    onAction={loadPreviousPolls}
                   />
                 </ActionPanel>
               }

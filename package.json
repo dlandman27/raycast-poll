@@ -4,7 +4,7 @@
   "title": "Daily Poll",
   "description": "Daily polls with voting using Supabase",
   "icon": "icon.png",
-  "author": "dylanlandman",
+  "author": "dylan_landman",
   "categories": [
     "Fun"
   ],
@@ -12,7 +12,7 @@
   "commands": [
     {
       "name": "poll",
-      "title": "Daily Poll",
+      "title": "Vote on Today's Poll",
       "description": "Vote on today's poll",
       "mode": "view"
     },
@@ -56,4 +56,3 @@
     "publish": "npx @raycast/api@latest publish"
   }
 }
-

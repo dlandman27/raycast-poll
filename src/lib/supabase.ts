@@ -26,4 +26,3 @@ export interface PollWithResults extends Poll {
   hasVoted: boolean;
   userVoteIndex: number | null;
 }
-
